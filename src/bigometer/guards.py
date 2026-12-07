@@ -79,7 +79,8 @@ def predict_exceeds_budget(
     else:
         expected_loops = min(1000, max(1, int(batch_target_seconds / max(predicted_single_time, 1e-9))))
 
-    predicted_step_seconds = predicted_single_time * (repeats * expected_loops + 1)
+    # Account for `repeats` timed calls plus 1 loop-probe and 1 memory-measurement call.
+    predicted_step_seconds = predicted_single_time * (repeats * expected_loops + 2)
     remaining_seconds = max_seconds - elapsed_func_seconds
     if predicted_step_seconds > max(remaining_seconds, 0.0):
         return (

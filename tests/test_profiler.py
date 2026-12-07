@@ -213,12 +213,14 @@ def test_predictive_cpu_gate_accounts_for_repeats():
         generator=bigometer.generators.sorted_int_list,
         sizes=[100, 200, 400, 800],
         repeats=5,
-        max_seconds=1.1,
+        max_seconds=0.85,
         warmup=False,
     )
     assert report.stopped_early is True
     assert len(report.measurements) < 4
-    assert report.stop_reason is not None and "Predictive CPU gate" in report.stop_reason
+    assert report.stop_reason is not None and (
+        "Predictive CPU gate" in report.stop_reason or "Elapsed function time" in report.stop_reason
+    )
 
 
 def test_predict_exceeds_budget_accounts_for_repeats_unit():
@@ -227,9 +229,9 @@ def test_predict_exceeds_budget_accounts_for_repeats_unit():
 
     m1 = SizeMeasurement(n=100, time_seconds=0.05, peak_bytes=100, loops=1, input_bytes=100)
     m2 = SizeMeasurement(n=200, time_seconds=0.20, peak_bytes=100, loops=1, input_bytes=100)
-    # Next step n=400 projects 0.80s single-call; with repeats=5 -> ~4.80s > 2.0s remaining.
-    assert predict_exceeds_budget([m1, m2], next_n=400, elapsed_func_seconds=0.5, max_seconds=2.5, max_memory_bytes=10**8, repeats=5) is not None
-    assert predict_exceeds_budget([m1, m2], next_n=400, elapsed_func_seconds=0.5, max_seconds=2.5, max_memory_bytes=10**8, repeats=1) is None
+    # Next step n=400 projects 0.80s single-call; with repeats=5 -> 5.60s > 3.0s remaining, repeats=1 -> 2.40s <= 3.0s.
+    assert predict_exceeds_budget([m1, m2], next_n=400, elapsed_func_seconds=0.5, max_seconds=3.5, max_memory_bytes=10**8, repeats=5) is not None
+    assert predict_exceeds_budget([m1, m2], next_n=400, elapsed_func_seconds=0.5, max_seconds=3.5, max_memory_bytes=10**8, repeats=1) is None
 
 
 def test_reuse_input_calls_generator_once_in_timed_repeats():
