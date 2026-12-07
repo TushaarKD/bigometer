@@ -2,6 +2,12 @@
 
 All notable changes to `bigometer` will be documented in this file.
 
+## [1.0.0] - 2026-12-07
+
+### Changed
+- Promoted `bigometer` to stable `1.0.0` release (`Development Status :: 5 - Production/Stable`) on PyPI (`pip install bigometer`).
+- Verified 15/15 GitHub Actions CI matrix across Linux, Windows, and macOS (Python 3.9–3.13).
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

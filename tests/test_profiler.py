@@ -259,7 +259,8 @@ def test_cli_version_and_cwd_import(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-    assert "bigometer 0.1.0" in capsys.readouterr().out
+    assert bigometer.__version__ == "1.0.0"
+    assert "bigometer 1.0.0" in capsys.readouterr().out
 
     mod_file = tmp_path / "local_target_mod.py"
     mod_file.write_text("def fast_len(xs):\n    return len(xs)\n", encoding="utf-8")

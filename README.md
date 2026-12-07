@@ -18,7 +18,10 @@ Zero-dependency empirical **Time** & **Space** Big-O complexity analyzer for Pyt
 
 ## Installation
 ```bash
-# Install directly from GitHub:
+# Install from PyPI:
+pip install bigometer
+
+# Or directly from GitHub:
 pip install git+https://github.com/TushaarKD/bigometer.git
 
 # Or from local source:
