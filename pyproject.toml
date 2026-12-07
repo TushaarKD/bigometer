@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bigometer"
+version = "0.1.0"
+description = "Zero-dependency empirical Time & Space Big-O complexity analyzer for Python functions."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Tushar Dhulgand" }
+]
+keywords = ["big-o", "complexity", "profiler", "benchmark", "algorithms", "time-complexity", "space-complexity"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+    "Topic :: System :: Benchmark",
+]
+dependencies = []
+
+# Uncomment and set your repository URLs before publishing to PyPI:
+# [project.urls]
+# Homepage = "https://github.com/<your-username>/bigometer"
+# Repository = "https://github.com/<your-username>/bigometer"
+# Issues = "https://github.com/<your-username>/bigometer/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+bigometer = "bigometer.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
