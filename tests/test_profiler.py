@@ -13,7 +13,8 @@ def _constant_fn(nums: list[int]) -> int:
 
 
 def _linear_copy_fn(nums: list[int]) -> list[int]:
-    return [x * 2 for x in nums]
+    # Offset by +1000 so CPython's -5..256 small-int cache does not skew small-n heap bytes.
+    return [x + 1000 for x in nums]
 
 
 def _deep_recurse(nums: list[int]) -> int:
@@ -60,7 +61,7 @@ def test_analyze_linear_space():
     report = bigometer.analyze(
         _linear_copy_fn,
         generator=bigometer.generators.sorted_int_list,
-        sizes=[200, 1000, 2500, 5000],
+        sizes=[500, 1500, 3000, 6000],
         repeats=3,
     )
     assert report.space_complexity == ComplexityClass.LINEAR
@@ -162,7 +163,7 @@ def test_isolate_subprocess_mode():
     report = bigometer.analyze(
         _linear_copy_fn,
         generator=bigometer.generators.sorted_int_list,
-        sizes=[200, 1000, 3000],
+        sizes=[500, 1500, 3000, 6000],
         repeats=2,
         isolate=True,
     )

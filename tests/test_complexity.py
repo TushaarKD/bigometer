@@ -60,3 +60,19 @@ def test_difference_ratios_cancel_constant_offset():
 def test_requires_at_least_three_sizes():
     with pytest.raises(ValueError, match="At least 3"):
         fit_complexity([10, 20], [1.0, 2.0])
+
+
+def test_relative_ols_resists_last_point_spike_quadratic():
+    # Exact curve observed on macOS Python 3.12 CI where n=400 spiked slightly.
+    sizes = [50, 100, 150, 250, 400]
+    values = [0.0432, 0.1648, 0.3873, 1.1243, 4.2170]
+    best, _, _ = fit_complexity(sizes, values)
+    assert best.complexity == ComplexityClass.QUADRATIC
+
+
+def test_relative_ols_resists_last_point_spike_linear():
+    # Exact curve observed on macOS Python 3.9 CI for C sum().
+    sizes = [500, 1000, 2000, 4000]
+    values = [0.0027, 0.0052, 0.0104, 0.0255]
+    best, _, _ = fit_complexity(sizes, values)
+    assert best.complexity == ComplexityClass.LINEAR

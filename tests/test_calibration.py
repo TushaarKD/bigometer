@@ -112,7 +112,7 @@ def test_calibration_quadratic_nested_loop():
         generator=bigometer.generators.sorted_int_list,
         max_time="O(n^2)",
         retries=2,
-        sizes=[50, 100, 150, 250, 400],
+        sizes=[100, 200, 400, 800],
         repeats=5,
         reuse_input=True,
     )

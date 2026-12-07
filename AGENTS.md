@@ -18,5 +18,5 @@
 ## Design Invariants
 1. **Zero external runtime dependencies**: Standard library only (`time`, `tracemalloc`, `math`, `statistics`, `random`, `argparse`, `importlib`).
 2. **Safe execution**: Input generation happens outside timing and memory-peak windows; predictive CPU (`repeats * loops + 1`) and combined RAM (`input_bytes + peak_bytes`) gates plus `isolate=True` hard timeouts prevent hangs and OOMs.
-3. **Physical OLS constraints**: `_fit_ols()` enforces `a >= 0, b >= 0` (preventing negative-intercept curve cheating), and `min(samples)` rejects positive OS jitter spikes.
+3. **Physical OLS constraints**: `_fit_ols()` uses Relative Weighted OLS (`a >= 0, b >= 0`, `w_i = 1 / max(y_i, 0.05 * mean_y)^2`) with `0.030` tier parsimony so noisy `n_max` spikes cannot hijack curve fits, and `min(samples)` rejects positive OS jitter spikes.
 4. **Never infer Big-O from < 3 valid points**: Return `ComplexityClass.INDETERMINATE` cleanly, and fail `assert_complexity()` unless `allow_indeterminate=True`.

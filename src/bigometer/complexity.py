@@ -71,14 +71,22 @@ def _basis_values(complexity: ComplexityClass, sizes: Sequence[int]) -> list[flo
 
 
 def _fit_ols(x: Sequence[float], y: Sequence[float]) -> tuple[float, float, float, float, float]:
-    """Fit y = a * x + b with a >= 0 and b >= 0. Returns (a, b, rmse, r_squared, sse)."""
+    """
+    Fit y = a * x + b with a >= 0, b >= 0 via Relative Weighted Least Squares
+    (w_i = 1 / max(y_i, 0.05 * mean_y)^2) so large-n jitter does not dominate.
+    Returns (a, b, rel_rmse, r_squared, weighted_sse).
+    """
     n = len(x)
-    mean_x = sum(x) / n
-    mean_y = sum(y) / n
+    raw_mean_y = sum(y) / n
+    floor_y = max(0.05 * abs(raw_mean_y), 1e-12)
+    weights = [1.0 / (max(yi, floor_y) ** 2) for yi in y]
 
-    sxx = sum((xi - mean_x) ** 2 for xi in x)
-    sxy = sum((xi - mean_x) * (yi - mean_y) for xi, yi in zip(x, y))
-    sst = sum((yi - mean_y) ** 2 for yi in y)
+    sum_w = sum(weights)
+    mean_x = sum(w * xi for w, xi in zip(weights, x)) / sum_w
+    mean_y = sum(w * yi for w, yi in zip(weights, y)) / sum_w
+
+    sxx = sum(w * ((xi - mean_x) ** 2) for w, xi in zip(weights, x))
+    sxy = sum(w * (xi - mean_x) * (yi - mean_y) for w, xi, yi in zip(weights, x, y))
 
     if sxx == 0.0:
         a = 0.0
@@ -89,15 +97,19 @@ def _fit_ols(x: Sequence[float], y: Sequence[float]) -> tuple[float, float, floa
         if b < 0.0:
             # Physical cost intercept cannot be negative; re-fit through origin y = a * x.
             b = 0.0
-            sum_x2 = sum(xi * xi for xi in x)
-            sum_xy = sum(xi * yi for xi, yi in zip(x, y))
-            a = max(0.0, sum_xy / sum_x2) if sum_x2 > 0.0 else 0.0
+            sum_wx2 = sum(w * xi * xi for w, xi in zip(weights, x))
+            sum_wxy = sum(w * xi * yi for w, xi, yi in zip(weights, x, y))
+            a = max(0.0, sum_wxy / sum_wx2) if sum_wx2 > 0.0 else 0.0
 
     preds = [a * xi + b for xi in x]
-    sse = sum((yi - pi) ** 2 for yi, pi in zip(y, preds))
-    rmse = math.sqrt(sse / n)
-    r_squared = 1.0 - (sse / sst) if sst > 0.0 else 1.0
-    return a, b, rmse, r_squared, sse
+    weighted_sse = sum(w * ((yi - pi) ** 2) for w, yi, pi in zip(weights, y, preds))
+    rel_rmse = math.sqrt(weighted_sse / n)
+
+    # Keep standard unweighted R^2 as an interpretable goodness-of-fit metric.
+    unweighted_sse = sum((yi - pi) ** 2 for yi, pi in zip(y, preds))
+    unweighted_sst = sum((yi - raw_mean_y) ** 2 for yi in y)
+    r_squared = 1.0 - (unweighted_sse / unweighted_sst) if unweighted_sst > 0.0 else 1.0
+    return a, b, rel_rmse, r_squared, weighted_sse
 
 
 def _is_effectively_constant(
@@ -186,13 +198,13 @@ def fit_complexity(
         if basis is None:
             continue
 
-        a, b, rmse, r2, sse = _fit_ols(basis, values)
+        a, b, rel_rmse, r2, weighted_sse = _fit_ols(basis, values)
         if cls != ComplexityClass.CONSTANT and a <= 0.0:
             continue
 
-        nrmse = rmse / scale
+        nrmse = rel_rmse
         k_params = 1 if cls == ComplexityClass.CONSTANT else 2
-        norm_sse = max(sse / (scale ** 2), 1e-18)
+        norm_sse = max(weighted_sse, 1e-18)
         bic = n_pts * math.log(norm_sse / n_pts) + k_params * math.log(n_pts)
 
         fits.append(
@@ -213,10 +225,10 @@ def fit_complexity(
             others.sort(key=lambda f: f.nrmse)
             return const_fit, [const_fit, *others], None
 
-    # Sort by NRMSE + parsimony tie-breaker (1.5% per complexity tier).
-    # Constrained OLS (a >= 0, b >= 0) avoids negative-intercept cheating without
-    # amplifying measurement noise the way discrete difference ratios do.
-    fits.sort(key=lambda f: f.nrmse + TIER_ORDER[f.complexity] * 0.015)
+    # Sort by Relative NRMSE + parsimony tie-breaker (3.0% per complexity tier).
+    # Relative Weighted OLS (a >= 0, b >= 0) prevents a single noisy n_max point
+    # from dominating the entire curve fit.
+    fits.sort(key=lambda f: f.nrmse + TIER_ORDER[f.complexity] * 0.030)
     best = fits[0]
 
     # Check if top-2 fits fall within the ambiguity margin.

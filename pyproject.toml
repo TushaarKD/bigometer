@@ -29,11 +29,10 @@ classifiers = [
 ]
 dependencies = []
 
-# Uncomment and set your repository URLs before publishing to PyPI:
-# [project.urls]
-# Homepage = "https://github.com/<your-username>/bigometer"
-# Repository = "https://github.com/<your-username>/bigometer"
-# Issues = "https://github.com/<your-username>/bigometer/issues"
+[project.urls]
+Homepage = "https://github.com/TushaarKD/bigometer"
+Repository = "https://github.com/TushaarKD/bigometer"
+Issues = "https://github.com/TusharKD/bigometer/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
