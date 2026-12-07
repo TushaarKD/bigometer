@@ -1,5 +1,10 @@
 # bigometer
 
+[![CI](https://github.com/TushaarKD/bigometer/actions/workflows/ci.yml/badge.svg)](https://github.com/TushaarKD/bigometer/actions/workflows/ci.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)
+![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
+
 Zero-dependency empirical **Time** & **Space** Big-O complexity analyzer for Python functions.
 
 ## Features
@@ -13,6 +18,10 @@ Zero-dependency empirical **Time** & **Space** Big-O complexity analyzer for Pyt
 
 ## Installation
 ```bash
+# Install directly from GitHub:
+pip install git+https://github.com/TushaarKD/bigometer.git
+
+# Or from local source:
 pip install -e .
 ```
 
