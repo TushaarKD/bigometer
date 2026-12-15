@@ -56,7 +56,9 @@ def analyze(
     max_n:
         Hard upper bound on adaptive input size `n`.
     reuse_input:
-        Set True only for strictly read-only functions to share inputs across batched calls.
+        Set True only for strictly non-mutating (read-only) functions to share inputs
+        across batched calls. Never enable for in-place mutators (e.g., ``list.sort()``),
+        as subsequent repeats will measure the already-mutated input and skew the curve.
     memory_backend:
         "tracemalloc" (default, Python heap) or "rss" (stdlib OS process RSS for C extensions).
     isolate:

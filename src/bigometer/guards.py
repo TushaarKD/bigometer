@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import inspect
 import multiprocessing
+import os
 import pickle
+import pickletools
 import sys
+import tempfile
+import traceback
 from typing import Any, Callable
 
 from bigometer.profiler_types import SizeMeasurement
@@ -23,26 +27,102 @@ def validate_callable(func: Any) -> None:
         )
 
 
+def _is_main_importable() -> bool:
+    """Return True if __main__ can be re-imported by a spawned multiprocessing worker."""
+    import builtins
+
+    if callable(getattr(builtins, "get_ipython", None)):
+        return False
+    main_mod = sys.modules.get("__main__")
+    if main_mod is None:
+        return False
+    main_file = getattr(main_mod, "__file__", None)
+    if isinstance(main_file, str) and main_file:
+        if os.path.isfile(main_file):
+            return True
+        orig_dir = getattr(multiprocessing.process, "ORIGINAL_DIR", None)
+        return isinstance(orig_dir, str) and os.path.isfile(os.path.join(orig_dir, main_file))
+    spec_name = getattr(getattr(main_mod, "__spec__", None), "name", None)
+    return bool(spec_name)
+
+
+def _pickle_references_main(payload: bytes) -> bool:
+    """Return True if a pickled stream resolves any global symbol from `__main__`."""
+    memo: dict[int, str | None] = {}
+    next_memo = 0
+    str_seq: list[str] = []
+    last_str: str | None = None
+    str_ops = {
+        "SHORT_BINUNICODE",
+        "BINUNICODE",
+        "BINUNICODE8",
+        "UNICODE",
+        "SHORT_BINSTRING",
+        "BINSTRING",
+        "STRING",
+    }
+    put_ops = {"PUT", "BINPUT", "LONG_BINPUT"}
+    get_ops = {"GET", "BINGET", "LONG_BINGET"}
+
+    for op, arg, _ in pickletools.genops(payload):
+        name = op.name
+        if name in str_ops:
+            val = str(arg)
+            str_seq.append(val)
+            last_str = val
+        elif name == "MEMOIZE":
+            memo[next_memo] = last_str
+            next_memo += 1
+        elif name in put_ops:
+            memo[int(arg)] = last_str
+        elif name in get_ops:
+            val = memo.get(int(arg))
+            if val is not None:
+                str_seq.append(val)
+            else:
+                str_seq.clear()
+            last_str = val
+        elif name == "GLOBAL":
+            if str(arg).split(" ", 1)[0] == "__main__":
+                return True
+            str_seq.clear()
+            last_str = None
+        elif name == "STACK_GLOBAL":
+            if len(str_seq) >= 2 and str_seq[-2] == "__main__":
+                return True
+            str_seq.clear()
+            last_str = None
+        elif name == "FRAME":
+            continue
+        else:
+            str_seq.clear()
+            last_str = None
+    return False
+
+
 def check_picklable_for_isolation(func: Any, generator: Any) -> None:
-    """Verify callables are picklable and importable on 'spawn' multiprocessing platforms."""
-    if sys.platform in ("win32", "darwin"):
-        main_mod = sys.modules.get("__main__")
-        main_has_file = main_mod is not None and hasattr(main_mod, "__file__")
-        for obj in (func, generator):
-            if getattr(obj, "__module__", None) == "__main__" and not main_has_file:
-                raise TypeError(
-                    "isolate=True cannot run functions defined in an interactive session "
-                    "(Jupyter cell or `python -c`) on Windows/macOS because spawned workers "
-                    "cannot import `__main__`. Move them into a `.py` module and import them."
-                )
+    """Verify callables are picklable and importable by spawned worker processes."""
     try:
-        pickle.dumps(func)
-        pickle.dumps(generator)
+        func_payload = pickle.dumps(func)
+        gen_payload = pickle.dumps(generator)
     except Exception as exc:
         raise TypeError(
             "isolate=True requires top-level picklable functions and generators "
-            "(lambdas and nested closures cannot be pickled on Windows/macOS)."
+            "(lambdas and nested closures cannot be pickled)."
         ) from exc
+
+    uses_main = (
+        getattr(func, "__module__", None) == "__main__"
+        or getattr(generator, "__module__", None) == "__main__"
+        or _pickle_references_main(func_payload)
+        or _pickle_references_main(gen_payload)
+    )
+    if uses_main and not _is_main_importable():
+        raise TypeError(
+            "isolate=True cannot run functions or generators defined in an interactive session "
+            "(Jupyter/Colab cell, REPL, or `python -c`) because spawned workers cannot import "
+            "`__main__`. Move them into a `.py` module and import them, or set `isolate=False`."
+        )
 
 
 def predict_exceeds_budget(
@@ -110,32 +190,58 @@ def predict_exceeds_budget(
 
 def _isolated_worker(
     queue: multiprocessing.Queue,
-    func: Callable[[Any], Any],
-    generator: Callable[[int], Any],
+    func_payload: bytes,
+    gen_payload: bytes,
     n: int,
     repeats: int,
     reuse_input: bool,
     memory_backend: str,
     batch_target_seconds: float,
+    stderr_path: str,
 ) -> None:
     """Worker entrypoint for isolate=True subprocess execution."""
-    try:
-        from bigometer.sampler import measure_size
+    orig_stderr = sys.stderr
+    with open(stderr_path, "w", encoding="utf-8", errors="replace") as err_file:
+        try:
+            os.dup2(err_file.fileno(), 2)
+        except OSError:
+            pass
+        sys.stderr = err_file
+        try:
+            from bigometer.sampler import measure_size
 
-        measurement = measure_size(
-            func=func,
-            generator=generator,
-            n=n,
-            repeats=repeats,
-            reuse_input=reuse_input,
-            memory_backend=memory_backend,
-            batch_target_seconds=batch_target_seconds,
-        )
-        queue.put(("ok", measurement))
-    except RecursionError as exc:
-        queue.put(("recursion", str(exc)))
-    except Exception as exc:
-        queue.put(("error", repr(exc)))
+            func = pickle.loads(func_payload)
+            generator = pickle.loads(gen_payload)
+            measurement = measure_size(
+                func=func,
+                generator=generator,
+                n=n,
+                repeats=repeats,
+                reuse_input=reuse_input,
+                memory_backend=memory_backend,
+                batch_target_seconds=batch_target_seconds,
+            )
+            queue.put(("ok", measurement))
+        except RecursionError as exc:
+            queue.put(("recursion", str(exc)))
+        except BaseException:
+            err_file.flush()
+            queue.put(("error", traceback.format_exc().strip()))
+        finally:
+            err_file.flush()
+            sys.stderr = orig_stderr
+
+
+def _read_worker_stderr(stderr_path: str, max_chars: int = 4000) -> str:
+    """Read captured worker stderr output safely, keeping the trailing tail."""
+    try:
+        with open(stderr_path, encoding="utf-8", errors="replace") as err_file:
+            text = err_file.read().strip()
+    except OSError:
+        return ""
+    if len(text) > max_chars:
+        return f"...{text[-max_chars:]}"
+    return text
 
 
 def run_isolated_step(
@@ -149,26 +255,61 @@ def run_isolated_step(
     step_timeout: float,
 ) -> SizeMeasurement:
     """Execute one size step inside an isolated worker process with hard timeout."""
+    try:
+        func_payload = pickle.dumps(func)
+        gen_payload = pickle.dumps(generator)
+    except Exception as exc:
+        raise TypeError(
+            "isolate=True requires top-level picklable functions and generators "
+            "(lambdas and nested closures cannot be pickled)."
+        ) from exc
+
+    fd, stderr_path = tempfile.mkstemp(prefix="bigometer_worker_", suffix=".err")
+    os.close(fd)
+
     ctx = multiprocessing.get_context("spawn")
     queue: multiprocessing.Queue = ctx.Queue()
     proc = ctx.Process(
         target=_isolated_worker,
-        args=(queue, func, generator, n, repeats, reuse_input, memory_backend, batch_target_seconds),
+        args=(
+            queue,
+            func_payload,
+            gen_payload,
+            n,
+            repeats,
+            reuse_input,
+            memory_backend,
+            batch_target_seconds,
+            stderr_path,
+        ),
     )
-    proc.start()
-    proc.join(timeout=step_timeout)
+    try:
+        proc.start()
+        proc.join(timeout=step_timeout)
 
-    if proc.is_alive():
-        proc.terminate()
-        proc.join(timeout=1.0)
-        raise TimeoutError(f"Step n={n} exceeded hard timeout ({step_timeout:.2f}s).")
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(timeout=1.0)
+            raise TimeoutError(f"Step n={n} exceeded hard timeout ({step_timeout:.2f}s).")
 
-    if queue.empty():
-        raise RuntimeError(f"Isolated worker exited unexpectedly for n={n} (exit code {proc.exitcode}).")
+        stderr_text = _read_worker_stderr(stderr_path)
+        if queue.empty():
+            detail = f"\nWorker stderr:\n{stderr_text}" if stderr_text else ""
+            raise RuntimeError(
+                f"Isolated worker exited unexpectedly for n={n} (exit code {proc.exitcode}).{detail}"
+            )
 
-    status, payload = queue.get_nowait()
-    if status == "ok":
-        return payload
-    if status == "recursion":
-        raise RecursionError(payload)
-    raise RuntimeError(f"Isolated execution failed at n={n}: {payload}")
+        status, payload = queue.get_nowait()
+        if status == "ok":
+            if stderr_text and sys.stderr is not None:
+                sys.stderr.write(f"{stderr_text}\n")
+            return payload
+        if status == "recursion":
+            raise RecursionError(payload)
+        detail = f"\nWorker stderr:\n{stderr_text}" if stderr_text and stderr_text not in payload else ""
+        raise RuntimeError(f"Isolated execution failed at n={n}:\n{payload}{detail}")
+    finally:
+        try:
+            os.unlink(stderr_path)
+        except OSError:
+            pass

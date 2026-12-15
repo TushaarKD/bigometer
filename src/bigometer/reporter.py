@@ -48,6 +48,12 @@ def format_report(report: ComplexityReport) -> str:
     return "\n".join(lines)
 
 
+def _fmt_html_metrics(fit: Any) -> str:
+    if fit is None:
+        return "R&sup2;=n/a, NRMSE=n/a"
+    return f"R&sup2;={fit.r_squared:.3f}, NRMSE={fit.nrmse:.3f}"
+
+
 def format_report_html(report: ComplexityReport) -> str:
     """Format a single ComplexityReport as an HTML table for Jupyter notebooks."""
     name = html.escape(report.name)
@@ -55,8 +61,8 @@ def format_report_html(report: ComplexityReport) -> str:
         f"<tr><td>{m.n}</td><td>{m.time_seconds * 1000:.4f} ms</td><td>{_fmt_bytes(m.peak_bytes)}</td><td>{m.loops}</td></tr>"
         for m in report.measurements
     )
-    time_r2 = f"{report.time_fit.r_squared:.3f}" if report.time_fit else "n/a"
-    space_r2 = f"{report.space_fit.r_squared:.3f}" if report.space_fit else "n/a"
+    time_metrics = _fmt_html_metrics(report.time_fit)
+    space_metrics = _fmt_html_metrics(report.space_fit)
     time_ambig = f" ~ {report.time_ambiguous_with.value} [low confidence]" if report.time_ambiguous_with else ""
     space_ambig = f" ~ {report.space_ambiguous_with.value} [low confidence]" if report.space_ambiguous_with else ""
 
@@ -69,8 +75,8 @@ def format_report_html(report: ComplexityReport) -> str:
     return (
         f"<div>"
         f"<h4>bigometer: <code>{name}</code></h4>"
-        f"<p><strong>Time:</strong> {report.time_complexity.value}{time_ambig} (R&sup2;={time_r2}) &nbsp;|&nbsp; "
-        f"<strong>Space:</strong> {report.space_complexity.value}{space_ambig} (R&sup2;={space_r2})</p>"
+        f"<p><strong>Time:</strong> {report.time_complexity.value}{time_ambig} ({time_metrics}) &nbsp;|&nbsp; "
+        f"<strong>Space:</strong> {report.space_complexity.value}{space_ambig} ({space_metrics})</p>"
         f"{''.join(notes)}"
         f"<table><thead><tr><th>n</th><th>Min Time</th><th>Peak Memory</th><th>Loops</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"

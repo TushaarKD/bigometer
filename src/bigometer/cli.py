@@ -58,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-seconds", type=float, default=5.0, help="CPU time budget in seconds (default: 5.0).")
     parser.add_argument("--max-memory-mb", type=float, default=512.0, help="RAM limit in MB (default: 512.0).")
     parser.add_argument("--max-n", type=int, default=65_536, help="Max adaptive n (default: 65536).")
-    parser.add_argument("--reuse-input", action="store_true", help="Share input across batched calls (read-only only).")
+    parser.add_argument(
+        "--reuse-input",
+        action="store_true",
+        help="Share input across batched calls (safe ONLY for non-mutating functions).",
+    )
     parser.add_argument(
         "--memory-backend",
         choices=["tracemalloc", "rss"],

@@ -72,10 +72,59 @@ reports = bigometer.compare(
 print(bigometer.format_comparison(reports))
 ```
 
+> [!WARNING]
+> **`reuse_input=True` is only safe for strictly non-mutating (read-only) functions.**
+> Never enable `reuse_input=True` on in-place algorithms such as `list.sort()` or graph/array mutators—the first pass mutates the cached input, causing subsequent repeats to benchmark already-modified data (e.g., sorted Timsort runs) and distort both Time and Space estimates.
+
+## CI Regression Testing (`assert_complexity`)
+```python
+import bigometer
+
+def prefix_sums(nums):
+    total = 0
+    out = []
+    for x in nums:
+        total += x
+        out.append(total)
+    return out
+
+def test_prefix_sums_stays_linear():
+    bigometer.assert_complexity(
+        prefix_sums,
+        generator=bigometer.generators.sorted_int_list,
+        max_time="O(n)",
+        max_space="O(n)",
+        sizes=[1000, 2000, 4000, 8000, 16000],
+        retries=2,
+    )
+```
+
+## Multi-Parameter Sweeps (`analyze_multi`)
+```python
+import bigometer
+
+def sort_words(words):
+    return ["".join(sorted(w)) for w in words]
+
+report = bigometer.analyze_multi(
+    sort_words,
+    param_builder=bigometer.generators.word_list,
+    vary_param="n",
+    fixed_params={"word_len": 8},
+    sizes=[200, 500, 1000, 2500, 5000],
+)
+print(report)
+```
+
 ## CLI Usage
 ```bash
 bigometer builtins:sorted --generator int_list --sizes 1000 2000 4000 8000 16000
 ```
+
+## Empirical Caveats
+- **Fast C-level `O(log n)` functions can look `O(1)`:** Micro-operations in C (such as `bisect.bisect_left` on lists) execute in nanoseconds, so constant Python call and dispatch overhead can dominate `log2(n)` comparisons across moderate sizes.
+- **Use wider size spans to separate `O(n)` from `O(n log n)`:** Over narrow 4-point ranges (e.g. `500..4000`), `log2(n)` changes by only `1.33x` and small-`n` runtime thresholds (such as CPython Timsort's 256-pointer C-stack merge buffer for `n <= 512`) can introduce step changes. Prefer spans starting at `n >= 1000` or spanning `16x–64x` when distinguishing `O(n)` and `O(n log n)`.
+- **`isolate=True` requires importable modules:** Because isolated steps spawn fresh worker processes, target functions and generators must be picklable and imported from a `.py` module (not lambdas, closures, or functions defined directly inside Jupyter/Colab cells).
 
 ## Development & Verification
 ```bash
