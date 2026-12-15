@@ -76,3 +76,11 @@ def test_relative_ols_resists_last_point_spike_linear():
     values = [0.0027, 0.0052, 0.0104, 0.0255]
     best, _, _ = fit_complexity(sizes, values)
     assert best.complexity == ComplexityClass.LINEAR
+
+
+def test_relative_ols_resists_small_n_fast_cache_dip_linearithmic():
+    # Exact curve observed on Windows Python 3.13 CI for sorted() where n=1000 ran fast in L1 cache.
+    sizes = [1000, 2000, 4000, 8000, 16000]
+    values = [0.0211e-3, 0.1032e-3, 0.3002e-3, 0.6447e-3, 1.3904e-3]
+    best, _, _ = fit_complexity(sizes, values)
+    assert best.complexity == ComplexityClass.LINEARITHMIC

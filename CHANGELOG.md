@@ -8,6 +8,7 @@ All notable changes to `bigometer` will be documented in this file.
 - Applied the interactive `__main__` validation for `isolate=True` across all platforms (including Linux/Colab/Jupyter), preventing silent crashes when functions defined in notebook cells or REPLs cannot be imported by spawned worker processes, while preserving support for `.py` scripts with a valid `__file__`.
 - Surfaced isolated worker tracebacks and captured `stderr` output in `RuntimeError` messages instead of failing with only `exit code 1`.
 - Included `NRMSE` alongside `R²` in Jupyter `_repr_html_()` output (`format_report_html()`) to match plain-text `print(report)`.
+- Raised `_fit_ols()` relative weight floor from `0.05 * mean_y` to `0.10 * mean_y` so fast small-`n` L1-cache runs cannot over-weight the slope and push `O(n log n)` fits into `O(n^2)` (observed on Windows Python 3.13 CI).
 
 ### Documentation
 - Added `assert_complexity()` (`pytest`) and `analyze_multi()` usage examples, a warning that `reuse_input=True` is only safe for non-mutating functions, and an Empirical Caveats section to `README.md`.
