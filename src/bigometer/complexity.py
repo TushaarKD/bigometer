@@ -73,12 +73,12 @@ def _basis_values(complexity: ComplexityClass, sizes: Sequence[int]) -> list[flo
 def _fit_ols(x: Sequence[float], y: Sequence[float]) -> tuple[float, float, float, float, float]:
     """
     Fit y = a * x + b with a >= 0, b >= 0 via Relative Weighted Least Squares
-    (w_i = 1 / max(y_i, 0.05 * mean_y)^2) so large-n jitter does not dominate.
+    (w_i = 1 / max(y_i, 0.10 * mean_y)^2) so neither small-n dips nor large-n spikes dominate.
     Returns (a, b, rel_rmse, r_squared, weighted_sse).
     """
     n = len(x)
     raw_mean_y = sum(y) / n
-    floor_y = max(0.05 * abs(raw_mean_y), 1e-12)
+    floor_y = max(0.10 * abs(raw_mean_y), 1e-12)
     weights = [1.0 / (max(yi, floor_y) ** 2) for yi in y]
 
     sum_w = sum(weights)
